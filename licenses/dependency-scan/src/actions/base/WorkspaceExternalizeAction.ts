@@ -166,6 +166,24 @@ export class WorkspaceExternalizeAction implements IAction {
                 }
             }
 
+            // The --filter'd regen below keeps importers it doesn't touch, and pnpm 11.28+ rejects a stale one under
+            // ORT's --frozen-lockfile install - so remove them first, and let the regen rewrite the lockfile format.
+            if (manager === "pnpm") {
+                const lockfilePath = path.join(absDir, "pnpm-lock.yaml");
+                if (fs.existsSync(lockfilePath)) {
+                    try {
+                        const lock = YAML.parseDocument(fs.readFileSync(lockfilePath, "utf-8"));
+                        toExternalize.forEach((sibling) => {
+                            const relPath = path.relative(absDir, sibling.absolutePath).split(path.sep).join("/");
+                            lock.deleteIn(["importers", relPath]);
+                        });
+                        fs.writeFileSync(lockfilePath, lock.toString());
+                    } catch (e) {
+                        throw new Error(`failed to clean workspace importers from pnpm-lock.yaml: ${e}`);
+                    }
+                }
+            }
+
             // Hide each externalized member's package.json so ORT's workspace detection - which scans the
             // checkout for package.json files rather than trusting the workspaces declaration alone - finds
             // nothing there to analyze as a standalone first-party Project (which would exclude it from packages)
