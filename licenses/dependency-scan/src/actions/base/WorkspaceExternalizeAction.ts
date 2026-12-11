@@ -173,6 +173,10 @@ export class WorkspaceExternalizeAction implements IAction {
                 if (fs.existsSync(lockfilePath)) {
                     try {
                         const lock = YAML.parseDocument(fs.readFileSync(lockfilePath, "utf-8"));
+                        // parseDocument doesn't throw on syntax errors - it collects them on the document
+                        if (lock.errors.length > 0) {
+                            throw lock.errors[0];
+                        }
                         toExternalize.forEach((sibling) => {
                             const relPath = path.relative(absDir, sibling.absolutePath).split(path.sep).join("/");
                             lock.deleteIn(["importers", relPath]);
