@@ -321,6 +321,24 @@ jobs:
           cp build/sbom_reports/${{ env.ZOS_SBOM_ARTIFACT_NAME }} ${{ env.ZOS_SBOM_ARTIFACT_NAME }}
           cp build/sbom_reports/${{ env.PYTHON_SBOM_ARTIFACT_NAME }} ${{ env.PYTHON_SBOM_ARTIFACT_NAME }}
 
+          # Fail rather than publish an empty notices file (ORT's exit code is non-zero for many healthy scans, so
+          # can't be used). Checked last so logs.zip is still built for the always-run archive step.
+          EMPTY_NOTICES=""
+          check_notices() {
+            if [ "$1" = "true" ] && [ ! -s "build/notice_reports/$2" ]; then
+              echo "::error::build/notice_reports/$2 is empty - a scan in this category likely failed. Check build/logs/license_scan in logs.zip."
+              EMPTY_NOTICES="$EMPTY_NOTICES $2"
+            fi
+          }
+          check_notices "$INCLUDE_ALL" "${{ env.NOTICES_AGGREGATE_FILE }}"
+          check_notices "$INCLUDE_CLI" "${{ env.NOTICES_CLI_FILE }}"
+          check_notices "$INCLUDE_VSCODE" "${{ env.NOTICES_VSCODE_FILE }}"
+          check_notices "$INCLUDE_ZOS" "${{ env.NOTICES_ZOS_FILE }}"
+          check_notices "$INCLUDE_PYTHON" "${{ env.NOTICES_PYTHONSDK_FILE }}"
+          if [ -n "$EMPTY_NOTICES" ]; then
+            echo "Refusing to publish empty notices:$EMPTY_NOTICES"
+            exit 1
+          fi
 
       - name: Remove existing artifacts
         id: cleanup
